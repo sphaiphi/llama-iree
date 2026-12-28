@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  export-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Install export package
+        run: pip install -e export/ pytest
+      - name: pytest (export)
+        run: python -m pytest -q tests/export
+
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Configure + build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_IREE_TARGETS=cpu
+          cmake --build build -j
+      - name: ctest unit
+        run: ctest --test-dir build -L unit --output-on-failure
+
+  no-iree:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Fork must build without IREE
+        run: |
+          cmake -B build-noiree -G Ninja -DLLAMA_IREE=OFF -DLLAMA_IREE_BUILD_UPSTREAM_TESTS=ON
+          cmake --build build-noiree -j
+          ctest --test-dir build-noiree
+
+  e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Bootstrap
+        run: scripts/bootstrap.sh
+      - name: Build
+        run: cmake --build build -j
+      - name: ctest e2e
+        run: ctest --test-dir build -L e2e --output-on-failure

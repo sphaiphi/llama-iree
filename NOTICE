@@ -1,0 +1,8 @@
+llama-iree
+Copyright 2025 the llama-iree authors
+
+This product includes third_party components:
+- IREE (https://github.com/iree-org/iree), Apache 2.0 with LLVM exception
+- llama.cpp (https://github.com/ggml-org/llama.cpp), MIT
+- tokenizers-cpp (https://github.com/daanzu/tokenizers-cpp), MIT
+See third_party/ for upstream licenses.

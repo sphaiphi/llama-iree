@@ -1,0 +1,103 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "cpu",
+      "displayName": "CPU (local-task)",
+      "inherits": "base",
+      "cacheVariables": {
+        "LLAMA_IREE": "ON",
+        "LLAMA_IREE_TARGETS": "cpu"
+      }
+    },
+    {
+      "name": "vulkan",
+      "displayName": "CPU + Vulkan",
+      "inherits": "base",
+      "cacheVariables": {
+        "LLAMA_IREE": "ON",
+        "LLAMA_IREE_TARGETS": "cpu;vulkan"
+      }
+    },
+    {
+      "name": "rocm",
+      "displayName": "CPU + ROCm (HIP)",
+      "inherits": "base",
+      "cacheVariables": {
+        "LLAMA_IREE": "ON",
+        "LLAMA_IREE_TARGETS": "cpu;rocm"
+      }
+    },
+    {
+      "name": "cuda",
+      "displayName": "CPU + CUDA",
+      "inherits": "base",
+      "cacheVariables": {
+        "LLAMA_IREE": "ON",
+        "LLAMA_IREE_TARGETS": "cpu;cuda"
+      }
+    },
+    {
+      "name": "no-iree",
+      "displayName": "Fork only, no IREE (CI: fork must build)",
+      "inherits": "base",
+      "cacheVariables": {
+        "LLAMA_IREE": "OFF",
+        "LLAMA_IREE_BUILD_UPSTREAM_TESTS": "ON"
+      }
+    },
+    {
+      "name": "dev",
+      "displayName": "Debug build with all tests",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/dev",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "LLAMA_IREE": "ON",
+        "LLAMA_IREE_TARGETS": "cpu",
+        "LLAMA_IREE_BUILD_TESTS": "ON",
+        "LLAMA_IREE_BUILD_UPSTREAM_TESTS": "ON",
+        "LLAMA_IREE_STRICT_VERSIONS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "cpu", "configurePreset": "cpu" },
+    { "name": "vulkan", "configurePreset": "vulkan" },
+    { "name": "rocm", "configurePreset": "rocm" },
+    { "name": "cuda", "configurePreset": "cuda" },
+    { "name": "no-iree", "configurePreset": "no-iree" },
+    { "name": "dev", "configurePreset": "dev" }
+  ],
+  "testPresets": [
+    {
+      "name": "unit",
+      "configurePreset": "cpu",
+      "output": { "outputOnFailure": true },
+      "filter": { "include": { "label": "unit" } }
+    },
+    {
+      "name": "export",
+      "configurePreset": "cpu",
+      "output": { "outputOnFailure": true },
+      "filter": { "include": { "label": "export" } }
+    },
+    {
+      "name": "e2e",
+      "configurePreset": "cpu",
+      "output": { "outputOnFailure": true },
+      "filter": { "include": { "label": "e2e" } }
+    }
+  ]
+}

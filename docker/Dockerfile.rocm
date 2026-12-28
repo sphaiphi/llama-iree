@@ -1,0 +1,17 @@
+# ROCm image for AMD GPUs (MI2xx/MI3xx). Build:
+#   docker build -f docker/Dockerfile.rocm -t llama-iree:rocm .
+# Run (needs /dev/kfd /dev/dri and the ROCm group):
+#   docker run --device /dev/kfd --device /dev/dri -it llama-iree:rocm
+FROM rocm/rocm-terminal:latest AS build
+
+WORKDIR /src
+COPY . .
+
+RUN scripts/bootstrap.sh -- -DLLAMA_IREE_TARGETS=rocm \
+    && cmake --build build -j"$(nproc)"
+
+FROM rocm/rocm-terminal:latest
+COPY --from=build /src/build/bin /opt/llama-iree/bin
+ENV PATH=/opt/llama-iree/bin:$PATH
+# FNUZ vs OCP e4m3fn matters on MI300 -- see docs/quantization.md (FP8).
+ENTRYPOINT ["llama-server"]

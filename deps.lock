@@ -1,0 +1,38 @@
+# deps.lock -- single source of truth for pinned versions.
+#
+# Read by:
+#   CMakeLists.txt          (submodule tag checks, schema version)
+#   export/pyproject.toml   (iree-base-compiler pin)
+#   scripts/bootstrap.sh    (submodule checkout + pip install)
+#   .github/workflows/*     (pip cache key)
+#
+# Format: `key = "value"` or `key = 123`. One level deep, no nesting.
+#
+# HARD RULE (AGENTS.md 4.5): the IREE compiler (pip) and the IREE runtime
+# (submodule) must be the SAME release. Never bump IREE and llama.cpp together.
+
+# --- IREE ------------------------------------------------------------------
+# Submodule tag is "iree-<release>"; pip package is "iree-<release>".
+iree_release = "3.15.0rc20261212"
+
+# Optional pip extra name for the matching runtime wheel (unused when building
+# the runtime from the submodule, which is the default here).
+iree_runtime_wheel = "iree-runtime==3.15.0rc20261212"
+
+# --- llama.cpp fork --------------------------------------------------------
+# Submodule branch and the upstream tag it is rebased onto.
+fork_ref = "iree-b12000-v1"
+upstream_tag = "b12000"
+
+# --- tokenizers-cpp (optional, LLAMA_IREE_HF_TOKENIZER=ON) -----------------
+tokenizers_cpp_ref = "v0.2.0"
+
+# --- Artifact contract -----------------------------------------------------
+# Bump on any breaking change to llama_iree.json. Must stay in sync with:
+#   schemas/llama_iree.schema.json
+#   export/llama_iree_export/meta.py
+#   runtime/src/config.cpp
+schema_version = 1
+
+# --- Python ----------------------------------------------------------------
+python_requires = ">=3.10,<3.13"

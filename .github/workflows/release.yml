@@ -1,0 +1,41 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {target: cpu, os: ubuntu-24.04}
+          - {target: vulkan, os: ubuntu-24.04}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: recursive}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Build
+        run: |
+          scripts/bootstrap.sh -- -DLLAMA_IREE_TARGETS=${{ matrix.target }}
+          cmake --build build -j
+          ctest --test-dir build -L unit --output-on-failure
+      - name: Package
+        run: |
+          tar czf "llama-iree-${GITHUB_REF_NAME}-${{ matrix.target }}-$(uname -m).tar.gz" \
+            -C build bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llama-iree-${{ matrix.target }}
+          path: "*.tar.gz"
+
+  github-release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: "**/*.tar.gz"

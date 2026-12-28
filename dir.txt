@@ -1,0 +1,53 @@
+llama-iree/
+├── README.md
+├── AGENTS.md                   # instructions for AI coding agents
+├── LICENSE                     # MIT for your code + NOTICE for Apache-2.0 deps
+├── CMakeLists.txt              # superbuild
+├── CMakePresets.json           # cpu / rocm / vulkan / cuda / no-iree
+├── deps.lock                   # pinned versions (see §4)
+├── third_party/
+│   ├── llama.cpp/              # submodule -> your-org/llama.cpp @ iree/main
+│   ├── iree/                   # submodule -> iree-org/iree @ release tag (runtime only)
+│   └── tokenizers-cpp/         # submodule, optional (HF tokenizer fallback)
+├── runtime/                    # libllama-iree: all IREE C++ code
+│   ├── include/llama-iree.h    # stable C interface used by the fork
+│   ├── src/
+│   │   ├── iree_api.cpp        # the C ABI: llama_iree_init/eval/... (extern "C")
+│   │   ├── config.cpp          # parse + validate llama_iree.json
+│   │   ├── session.cpp         # instance, device, session, module loading
+│   │   ├── params.cpp          # IRPA / safetensors parameter provider
+│   │   ├── kv_pages.cpp        # page table: seq_rm / seq_cp / clear
+│   │   ├── batch_split.cpp     # mixed batch -> prefill + decode calls, bucket padding
+│   │   ├── eval.cpp            # invoke prefill_bsN / decode_bsN, gather logits
+│   │   ├── log.cpp             # callback-based logger (runtime never links llama.cpp)
+│   │   └── hf_tokenizer.cpp    # optional, LLAMA_IREE_HF_TOKENIZER=ON
+│   └── CMakeLists.txt
+├── export/                     # Python: HF model -> MLIR -> vmfb + irpa + json
+│   ├── pyproject.toml          # pins iree-base-compiler == deps.lock
+│   └── llama_iree_export/
+│       ├── cli.py              # `llama-iree-export build ...`
+│       ├── models/             # Step wrappers: llama.py (mistral/qwen2 planned, reuse it)
+│       ├── quant/              # compressed_tensors.py, gptq.py, awq.py, qlinear4.py
+│       ├── export.py  compile.py  params.py  meta.py  vocab.py
+│       └── verify/             # names.py, weights.py, fusion.py, logits.py
+├── schemas/
+│   └── llama_iree.schema.json  # the artifact contract
+├── tests/
+│   ├── runtime/                # unit tests without a model: batch_split, kv_pages, config
+│   │   └── test_util.h         # shared fixture helpers
+│   ├── tokenizer/              # gen-hf-tokenizer-ref.py, test-tokenizer-hf.cpp
+│   ├── export/                 # pytest: converter round-trip, QLinear4 vs library dequant
+│   ├── e2e/                    # check_logits.py, cli_smoke.py, server_smoke.py,
+│   │                           # fork_check.py (skip gate for upstream binaries)
+│   └── fixtures/tiny-llama/    # config.json only; weights generated in CI
+├── scripts/
+│   ├── bootstrap.sh            # submodules + venv + configure
+│   ├── build-model.sh          # export -> compile -> verify -> package
+│   ├── sync-upstream.sh        # rebase fork onto a new llama.cpp tag
+│   └── bench.sh                # llama-bench IREE vs native backends
+├── docker/                     # Dockerfile.cpu, Dockerfile.rocm, Dockerfile.vulkan
+├── docs/
+│   ├── architecture.md  artifact-contract.md  cli-options.md
+│   ├── adding-a-model.md  quantization.md  upgrading.md
+└── .github/workflows/
+    ├── ci.yml  nightly-upstream.yml  release.yml

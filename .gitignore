@@ -1,0 +1,30 @@
+# builds
+build*/
+cmake-build*/
+out/
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# secrets -- never commit
+.env
+
+# artifacts and weights (AGENTS.md hard rule 7)
+*.vmfb
+*.irpa
+*.gguf
+*.safetensors
+models/
+
+# editors / os
+.idea/
+.vscode/
+*.swp
+.DS_Store
+# test venv (local)
+.venv-*/

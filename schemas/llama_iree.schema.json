@@ -1,0 +1,188 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/your-org/llama-iree/schemas/llama_iree.schema.json",
+  "title": "llama_iree.json",
+  "description": "Artifact contract for a llama-iree model bundle: model.vmfb + model.irpa + vocab.gguf + llama_iree.json. The runtime (runtime/src/config.cpp), the exporter (export/llama_iree_export/meta.py) and this file must agree; bump schema_version on breaking changes.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "model",
+    "kv",
+    "compile",
+    "functions",
+    "params"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "description": "Must equal deps.lock schema_version and LLAMA_IREE_SCHEMA_VERSION.",
+      "type": "integer",
+      "const": 1
+    },
+    "tied": {
+      "description": "True when lm_head.weight is served by model.embed_tokens.weight (may be absent from the IRPA).",
+      "type": "boolean"
+    },
+    "model": {
+      "description": "Model geometry. head_dim * n_kv_head must equal hidden_dim.",
+      "type": "object",
+      "required": [
+        "architecture",
+        "n_layer",
+        "n_head",
+        "n_kv_head",
+        "head_dim",
+        "hidden_dim",
+        "intermediate_dim",
+        "n_vocab",
+        "rope_theta"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "architecture": {
+          "description": "Model family key used to pick the export wrapper.",
+          "type": "string",
+          "enum": ["llama"]
+        },
+        "n_layer": { "type": "integer", "minimum": 1 },
+        "n_head": { "type": "integer", "minimum": 1 },
+        "n_kv_head": { "type": "integer", "minimum": 1 },
+        "head_dim": { "type": "integer", "minimum": 1 },
+        "hidden_dim": { "type": "integer", "minimum": 1 },
+        "intermediate_dim": { "type": "integer", "minimum": 1 },
+        "n_vocab": {
+          "description": "Logit width. May exceed the tokenizer size; pad as [PADn]/UNUSED.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "rope_theta": { "type": "number", "exclusiveMinimum": 0 },
+        "rms_eps": { "type": "number", "minimum": 0 }
+      }
+    },
+    "kv": {
+      "description": "KV cache geometry. Fixed at compile time; -ctk/-ctv must match.",
+      "type": "object",
+      "required": ["max_ctx", "page_size", "kv_type"],
+      "additionalProperties": false,
+      "properties": {
+        "max_ctx": {
+          "description": "Context length the module was exported for. -c must not exceed it.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "page_size": {
+          "description": "Tokens per KV page in the runtime page table.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "kv_type": {
+          "type": "string",
+          "enum": ["f16", "q8_0", "q4_0"]
+        },
+        "head_dim": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "compile": {
+      "description": "How the module was compiled. compiler_version must equal deps.lock iree_release; the runtime refuses a mismatch.",
+      "type": "object",
+      "required": ["target", "compiler_version"],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "description": "IREE compilation target, e.g. llvm-cpu, vulkan-spirv.",
+          "type": "string",
+          "minLength": 1
+        },
+        "compiler_version": { "type": "string", "minLength": 1 },
+        "module": { "type": "string", "minLength": 1 },
+        "weights": { "type": "string", "minLength": 1 },
+        "exported_at": { "type": "string" },
+        "flags": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "functions": {
+      "description": "Exported entry points. Names are <kind>_bs<N>; the bucket list must be strictly ascending.",
+      "type": "object",
+      "required": ["prefill", "decode"],
+      "additionalProperties": false,
+      "properties": {
+        "prefill": {
+          "description": "prefill_bsN function names. Empty = decode-only export.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^prefill_bs[1-9][0-9]*$" }
+        },
+        "decode": {
+          "description": "decode_bsN function names. -np must be <= the largest.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^decode_bs[1-9][0-9]*$" }
+        }
+      }
+    },
+    "params": {
+      "description": "IRPA parameters by name. Every #stream.parameter.named in the MLIR must appear here.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["dtype", "shape"],
+        "additionalProperties": false,
+        "properties": {
+          "dtype": {
+            "type": "string",
+            "enum": ["f32", "f16", "bf16", "i8", "u8", "i16", "i32", "i64", "u4"]
+          },
+          "shape": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "quant": {
+      "description": "Optional. Weight storage layout; absent = graph dtype equals file dtype.",
+      "type": "object",
+      "required": ["format"],
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "description": "Storage layout of qweight in the IRPA.",
+          "type": "string",
+          "enum": ["none", "qlinear4", "gptq", "awq", "w8a16", "w8a8", "fp8"]
+        },
+        "group_size": { "type": "integer", "minimum": 0 },
+        "symmetric": { "type": "boolean" },
+        "act_order": {
+          "description": "GPTQ act-order. Always rejected: the runtime refuses it.",
+          "type": "boolean"
+        },
+        "bits": { "type": "integer", "enum": [4, 8] },
+        "zero_offset": {
+          "description": "Added to stored ints before dequant (compressed-tensors int4 uses 8).",
+          "type": "integer"
+        }
+      }
+    },
+    "vocab": {
+      "description": "Tokenizer metadata. n_vocab may exceed the tokenizer size.",
+      "type": "object",
+      "required": ["file"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string", "minLength": 1 },
+        "n_tokens": { "type": "integer", "minimum": 1 },
+        "bos_id": { "type": "integer" },
+        "eos_id": { "type": "integer" },
+        "add_bos": { "type": "boolean" }
+      }
+    },
+    "hf_name": {
+      "description": "Source Hugging Face repo id, for provenance only.",
+      "type": "string"
+    }
+  }
+}

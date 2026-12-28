@@ -1,0 +1,26 @@
+# Vulkan image (works on AMD/Intel/NVIDIA). Build:
+#   docker build -f docker/Dockerfile.vulkan -t llama-iree:vulkan .
+FROM ubuntu:24.04 AS build
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake ninja-build git python3 python3-venv python3-pip \
+        ca-certificates curl libssl-dev pkg-config \
+        glslang-tools libvulkan-dev mesa-vulkan-drivers \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY . .
+
+RUN git config --global --add safe.directory /src \
+    && scripts/bootstrap.sh -- -DLLAMA_IREE_TARGETS=vulkan \
+    && cmake --build build -j"$(nproc)"
+
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libstdc++6 python3 curl mesa-vulkan-drivers \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /src/build/bin /opt/llama-iree/bin
+ENV PATH=/opt/llama-iree/bin:$PATH
+ENTRYPOINT ["llama-server"]

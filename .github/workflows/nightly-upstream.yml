@@ -1,0 +1,23 @@
+name: nightly-upstream
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for a new llama.cpp tag
+        id: tag
+        run: |
+          NEW=$(git ls-remote --tags https://github.com/ggml-org/llama.cpp.git \
+            | awk -F/ '{print $NF}' | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sort -V | tail -1)
+          CURRENT=$(sed -n 's/^upstream_tag *= *"\([^"]*\)".*/\1/p' deps.lock)
+          echo "tag=$NEW" >> "$GITHUB_OUTPUT"
+          echo "current=$CURRENT" >> "$GITHUB_OUTPUT"
+          if [ "$NEW" != "$CURRENT" ]; then echo "found=$NEW" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.tag.outputs.found != ''
+        run: echo "New upstream tag ${{ steps.tag.outputs.found }} (current ${{ steps.tag.outputs.current }}). Run scripts/sync-upstream.sh"

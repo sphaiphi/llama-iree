@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llama-iree-export"
+version = "0.1.0"
+description = "Export Hugging Face models to IREE vmfb + irpa for llama-iree"
+readme = { text = "Export Hugging Face models to IREE vmfb + irpa for llama-iree", content-type = "text/plain" }
+requires-python = ">=3.10,<3.13"
+license = { text = "MIT" }
+
+# iree-base-compiler and the IREE runtime submodule MUST be the same release.
+# deps.lock is the single source of truth; scripts/bootstrap.sh rewrites this
+# pin from deps.lock so the two can never drift.
+dependencies = [
+  "iree-base-compiler==3.15.0rc20261212",
+  "iree-base-tools==3.15.0rc20261212",
+  "numpy>=1.24",
+  "safetensors>=0.4",
+  "transformers>=4.44",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff", "black"]
+
+[project.scripts]
+llama-iree-export = "llama_iree_export.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["llama_iree_export*"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+
+[tool.black]
+line-length = 88
+target-version = ["py310"]
+
+[tool.pytest.ini_options]
+testpaths = ["../tests/export"]
+addopts = "-q"
