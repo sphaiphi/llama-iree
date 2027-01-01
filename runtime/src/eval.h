@@ -53,6 +53,13 @@ public:
 
     static void free_logits(Logits* l);
 
+    // True when the module's prefill/decode functions take exactly
+    // (ids, position_ids) tensor references and return logits -- i.e. a
+    // cache-less module (KV handled inside the graph, full recompute).
+    // Such modules need the i64 [bs, S] call shape instead of the default
+    // (tokens i32 [bs,S], positions i32 [S], slots i32 [bs]) shape.
+    bool uses_cache_signature() const;
+
 private:
     Session* session_ = nullptr;
 };
