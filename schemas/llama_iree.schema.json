@@ -24,7 +24,7 @@
       "type": "boolean"
     },
     "model": {
-      "description": "Model geometry. head_dim * n_kv_head must equal hidden_dim.",
+      "description": "Model geometry. The runtime treats it as opaque metadata; n_kv_head * head_dim need NOT equal hidden_dim (gemma3_text: 1*256 != 640).",
       "type": "object",
       "required": [
         "architecture",
@@ -41,9 +41,8 @@
       "properties": {
         "name": { "type": "string" },
         "architecture": {
-          "description": "Model family key used to pick the export wrapper.",
-          "type": "string",
-          "enum": ["llama"]
+          "description": "Model family key (HF model_type) used to pick the export wrapper. The runtime treats it as opaque metadata, so any name is accepted.",
+          "type": "string"
         },
         "n_layer": { "type": "integer", "minimum": 1 },
         "n_head": { "type": "integer", "minimum": 1 },

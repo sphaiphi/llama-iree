@@ -55,6 +55,7 @@ target_compile_definitions(llama-iree PRIVATE
 target_link_libraries(llama-iree
     PRIVATE
         iree::runtime::unified
+        iree::tooling::context_util
         iree::io::file_handle
         iree::io::parameter_index
         iree::io::parameter_index_provider
@@ -111,6 +112,7 @@ if (LLAMA_IREE_BUILD_TESTS AND NOT MSVC)
     target_link_libraries(llama-iree-shared
         PRIVATE
             iree::runtime::unified
+            iree::tooling::context_util
             iree::io::file_handle
             iree::io::parameter_index
             iree::io::parameter_index_provider

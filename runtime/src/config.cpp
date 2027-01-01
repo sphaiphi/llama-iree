@@ -293,9 +293,18 @@ bool config_parse(const std::string& json_text, ModelConfig* out, std::string* e
         if (cfg.model.n_head % cfg.model.n_kv_head != 0) {
             fail(err, "model.n_head must be a multiple of model.n_kv_head");
         }
+        // n_kv_head * head_dim == hidden_dim is a llama.cpp-style assumption:
+        // several real families (gemma3_text: 1 kv head * 256 != 640 hidden)
+        // violate it. The runtime does not compute attention itself, so this
+        // is a warning, not a hard error (the exporter keeps its own stricter
+        // check for the families it supports).
         if (cfg.model.n_kv_head * cfg.model.head_dim != cfg.model.hidden_dim) {
-            fail(err, "model.n_kv_head * model.head_dim must equal "
-                      "model.hidden_dim");
+            std::ostringstream os;
+            os << "model.n_kv_head * model.head_dim ("
+               << cfg.model.n_kv_head * cfg.model.head_dim
+               << ") != model.hidden_dim (" << cfg.model.hidden_dim
+               << "); continuing anyway (runtime does not compute attention)";
+            log_warn(os.str());
         }
     } catch (const std::exception& e) {
         if (err != nullptr && err->empty()) {

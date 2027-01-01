@@ -100,7 +100,11 @@ def build_model(
     mlir = out_dir / "model.mlir"
     compile_mod.emit_mlir(req, mlir)
     if do_compile and compile_to == "vmfb":
-        compile_mod.compile_module(mlir, out_dir / MODULE_NAME, target)
+        # Weights live in the IRPA (written above), never in the vmfb: pass
+        # --iree-parameter-export so the compiler externalizes any weight
+        # globals that survive to the export pass.
+        compile_mod.compile_module(mlir, out_dir / MODULE_NAME, target,
+                                   irpa_path=out_dir / WEIGHTS_NAME)
 
     # --- tokenizer ---------------------------------------------------------
     tokenizer_path = src_dir / "tokenizer.json"

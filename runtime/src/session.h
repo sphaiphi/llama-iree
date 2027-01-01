@@ -3,6 +3,12 @@
 // Owns the VM instance, HAL driver/device, the .vmfb module, the parameter
 // module, and the VM context. Created once from the decode thread and used
 // only from there (AGENTS.md 6: one session per context, single-threaded).
+//
+// Instance and context are built through IREE's own tooling layer
+// (iree_tooling_create_instance / iree_tooling_create_context_from_flags),
+// the exact code path iree-run-module uses. Hand-rolled device/group/HAL
+// module setup crashed in JIT'd dispatch kernels while the tooling path ran
+// the same artifacts fine; do not revert without a root cause.
 #pragma once
 
 #include <memory>
@@ -12,7 +18,7 @@
 #include "config.h"
 #include "params.h"
 
-struct iree_async_proactor_pool_t;
+struct iree_hal_device_list_t;
 struct iree_hal_device_t;
 struct iree_io_parameter_provider_t;
 struct iree_vm_context_t;
@@ -50,7 +56,7 @@ public:
 
     // Borrowed handles for eval.cpp.
     iree_vm_context_t* context() const { return ctx_; }
-    iree_hal_device_t* device() const { return device_; }
+    iree_hal_device_t* device() const;
     iree_vm_instance_t* instance() const { return instance_; }
     Params* params() { return params_.get(); }
 
@@ -66,10 +72,9 @@ private:
     ModelConfig cfg_;
     std::unique_ptr<Params> params_;
     iree_vm_instance_t* instance_ = nullptr;
-    iree_hal_device_t* device_ = nullptr;
+    iree_hal_device_list_t* device_list_ = nullptr;
     iree_vm_module_t* module_ = nullptr;
     iree_vm_context_t* ctx_ = nullptr;
-    iree_async_proactor_pool_t* proactor_pool_ = nullptr;
     int32_t max_decode_bs_ = 0;
 };
 

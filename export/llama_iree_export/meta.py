@@ -42,8 +42,10 @@ VALID_DTYPES = frozenset(
 
 VALID_KV_TYPES = frozenset({"f16", "q8_0", "q4_0"})
 
-# Model architectures with a Step wrapper in models/.
-SUPPORTED_ARCHITECTURES = frozenset({"llama"})
+# Model architectures with a Step wrapper in models/. gemma3_text is exported
+# by tests/spike/build_fg_artifact.py (KV lives inside the graph); the runtime
+# treats architectures as opaque metadata, so the schema accepts any name.
+SUPPORTED_ARCHITECTURES = frozenset({"llama", "gemma3_text"})
 
 # Weight layouts this exporter can produce.
 SUPPORTED_QUANT_FORMATS = frozenset({"none", "qlinear4", "gptq", "awq"})
@@ -97,9 +99,10 @@ class ModelMeta:
                 problems.append(f"model.{f} must be > 0")
         if self.n_head % self.n_kv_head != 0:
             problems.append("model.n_head must be a multiple of model.n_kv_head")
-        if self.n_kv_head * self.head_dim != self.hidden_dim:
-            problems.append(
-                "model.n_kv_head * model.head_dim != model.hidden_dim")
+        # NOTE: n_kv_head * head_dim == hidden_dim is deliberately NOT checked
+        # here or in the schema/runtime: gemma3_text (1 kv head * 256 != 640
+        # hidden) is a real shape the runtime must accept. The runtime does not
+        # compute attention, so the identity buys it nothing.
         if self.rope_theta <= 0:
             problems.append("model.rope_theta must be > 0")
         if self.architecture not in SUPPORTED_ARCHITECTURES:

@@ -134,9 +134,11 @@ int main(int argc, char** argv) {
     CHECK(!parse_model_config(path, &cfg, &err));
     CHECK(err.find("kv_head") != std::string::npos);
 
+    // head_dim * n_kv_head != hidden_dim is legal (gemma3_text: 1*256 != 640):
+    // the runtime treats geometry as opaque metadata, so the config parses.
     CHECK(write(path, with("\"head_dim\": 8", "\"head_dim\": 6", kGood)));
-    CHECK(!parse_model_config(path, &cfg, &err));
-    CHECK(err.find("hidden_dim") != std::string::npos);
+    CHECK(parse_model_config(path, &cfg, &err));
+    CHECK_EQ(cfg.head_dim(), 6);
 
     CHECK(write(path, with("\"page_size\": 8", "\"page_size\": 0", kGood)));
     CHECK(!parse_model_config(path, &cfg, &err));

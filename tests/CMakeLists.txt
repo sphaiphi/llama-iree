@@ -45,6 +45,18 @@ if (LLAMA_IREE)
     llama_iree_unit_test(test-config      runtime/test-config.cpp)
     llama_iree_unit_test(test-batch-split runtime/test-batch-split.cpp)
     llama_iree_unit_test(test-kv-pages    runtime/test-kv-pages.cpp)
+
+    # Spike driver: replicate iree-run-module's tooling path (context_util /
+    # function_io) against the real model to bisect the dispatch SEGV that
+    # libllama-iree's hand-rolled session hits. Not a ctest target.
+    # --eval mode runs spike/eval_driver.c's flow through the SAME statically
+    # linked libllama-iree to tell "shared-linkage problem" from "our code".
+    add_executable(tooling-driver spike/tooling_driver.c spike/eval_driver.c)
+    target_compile_definitions(tooling-driver PRIVATE TOOLING_DRIVER_NO_MAIN)
+    target_link_libraries(tooling-driver PRIVATE
+        iree::tooling::context_util
+        iree::tooling::function_io
+        llama-iree)
 endif()
 
 # ---------------------------------------------------------------------------

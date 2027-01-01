@@ -119,8 +119,12 @@ bool Params::load(const std::string& path, std::string* err) {
         total_bytes_ += static_cast<size_t>(entry->length);
     }
 
+    // Scope "" == the anonymous global scope: matches the unscoped
+    // #flow.parameter.named references the graph emits (exporter writes
+    // weights with no scope prefix) and what iree-run-module's
+    // --parameters=<file> flag registers.
     if (!iree_status_is_ok(iree_io_parameter_index_provider_create(
-            iree_make_cstring_view("llama-iree"), index_,
+            iree_make_cstring_view(""), index_,
             IREE_IO_PARAMETER_INDEX_PROVIDER_DEFAULT_MAX_CONCURRENT_OPERATIONS,
             iree_allocator_system(), &provider_))) {
         *err = "params: cannot create parameter provider";
