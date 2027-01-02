@@ -19,7 +19,7 @@ __pycache__/
 *.irpa
 *.gguf
 *.safetensors
-models/
+# models/ artifacts are tracked via Git LFS (.gitattributes), per user request
 
 # editors / os
 .idea/
@@ -28,3 +28,10 @@ models/
 .DS_Store
 # test venv (local)
 .venv-*/
+
+# LFS-tracked model artifacts (see .gitattributes) override the
+# extension ignores above, but only under models/.
+!models/**/*.irpa
+!models/**/*.vmfb
+!models/**/*.gguf
+!models/**/*.safetensors

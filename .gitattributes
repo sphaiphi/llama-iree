@@ -1,0 +1,7 @@
+# Model artifacts under models/<name>/<target>/ are tracked with Git LFS
+# (git lfs install --local). Everything else stays out of git per AGENTS.md
+# hard rule 7; these are the only binary artifacts committed.
+models/**/*.irpa filter=lfs diff=lfs merge=lfs -text
+models/**/*.vmfb filter=lfs diff=lfs merge=lfs -text
+models/**/*.gguf filter=lfs diff=lfs merge=lfs -text
+models/**/*.safetensors filter=lfs diff=lfs merge=lfs -text
