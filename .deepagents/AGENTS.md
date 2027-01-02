@@ -268,6 +268,51 @@ SEGV status (signature stable across runs):
 - `tests/spike/tooling_driver.c` = `tooling-driver` target: the known-good
   reference driver (kept). `tests/spike/tiny_probe.c` was removed.
 
+## scripts/export-model.py (turbine vmfb + native-dtype irpa)
+
+`scripts/export-model.py <model-dir> <out-dir> [--target llvm-cpu]`:
+- vmfb: iree-turbine FxProgramsBuilder trace (prefill_bs1/decode_bs1),
+  weights externalized via `externalize_module_parameters` BEFORE tracing +
+  `_strip_param_scope` (empty scope for the runtime provider). Traced in the
+  source weights' NATIVE dtype (read from the safetensors header, NOT config
+  torch_dtype -- the latter is often absent/wrong). Code-only (~0.3 MiB).
+- irpa: `iree-create-parameters` builds the skeleton (one --data decl per
+  param, native dtype/shape); real bytes are then filled into the storage
+  segment and verified bit-exact vs the source. Target-independent (byte-
+  identical across llvm-cpu/vmvx). The tool CANNOT ingest real bytes (only
+  zeroed/splat; @file is an upstream TODO) -- skeleton+fill is the honest
+  interpretation, documented in the script docstring.
+- Tied models: archive holds only source tensors; runtime aliases
+  lm_head.weight -> model.embed_tokens.weight at load
+  (params.cpp alias_tied_embeddings, called from session.cpp before
+  check_names). Verified e2e on functiongemma: 511 MiB bf16 irpa + 0.30 MiB
+  vmfb, eval prefill+decode rc=0.
+- GOTCHA: bytes(untyped_storage()) on a large mmap'd safetensors tensor is
+  pathologically slow (minutes for 335 MB); view through int16 + numpy
+  instead (linear). Graph dtype MUST equal archive dtype (provider binds
+  byte-exact) -- bf16 archive needs bf16 graph.
+- Fixture: tests/fixtures/tiny-llama-hf/ (random bf16 tied weights, config
+  torch_dtype=bfloat16) for e2e export tests.
+
+## iree-convert-parameters vs canonical irpa (examined 2027-01)
+
+`iree-convert-parameters --parameters=model.safetensors --output=x.irpa`
+works (536 MB / 3 s) but is NOT a drop-in for the canonical irpa:
+- dtype: output keeps safetensors native BF16; canonical (turbine-built)
+  is f32 and the vmfb dispatches are all f32. Binding bf16 params into
+  f32 consumers was NOT numerically verified (check paused).
+- entries: 236 vs 237 — the converter does not materialize the tied
+  `lm_head.weight`; the vmfb references it and init fails with
+  `NOT_FOUND ... io_parameters.load` (runtime parses config `tied` but
+  never aliases). Fix options: tied alias in export, or runtime alias on
+  `tied_embeddings` when the archive lacks lm_head.
+- canonical irpa metadata blobs are turbine `PYTORCH:{"type": "Tensor"...}`
+  JSON, not params.py `dtype:shape` — export/params.py read_irpa cannot
+  parse the spike-built canonical archive (runtime C parser is fine).
+- `iree-create-parameters` only makes zero/splat archives (@file syntax
+  is a TODO upstream); no supported way to duplicate an entry except a
+  2nd safetensors input + `--rename`.
+
 ## Git state
 
 - Initial scaffold commit: 59459e8 (master). No user.name/user.email

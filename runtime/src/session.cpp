@@ -96,6 +96,11 @@ bool Session::init(const SessionOptions& opts, std::string* err) {
     if (!params_->load(weights, err)) {
         return false;
     }
+    // Tied models: the archive may hold only embed_tokens.weight (native
+    // size); alias lm_head.weight to it before the name check.
+    if (!params_->alias_tied_embeddings(cfg_, err)) {
+        return false;
+    }
     if (!params_->check_names(cfg_, err)) {
         return false;
     }

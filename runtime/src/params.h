@@ -45,6 +45,13 @@ public:
     // first missing name in *err when it does not.
     bool check_names(const ModelConfig& cfg, std::string* err) const;
 
+    // When the config says embeddings are tied but the archive has no
+    // lm_head.weight, adds an lm_head.weight entry that aliases the
+    // model.embed_tokens.weight storage (no bytes copied: a second index
+    // entry pointing at the same file range). Must run after load() and
+    // before build_module(). No-op otherwise.
+    bool alias_tied_embeddings(const ModelConfig& cfg, std::string* err);
+
     const std::string& path() const { return path_; }
 
     // Raw handles, for session.cpp. Owned by this object.

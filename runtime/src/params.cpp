@@ -152,6 +152,38 @@ bool Params::build_module(const std::string& scope, iree_vm_instance_t* instance
     return true;
 }
 
+bool Params::alias_tied_embeddings(const ModelConfig& cfg,
+                                   std::string* err) {
+    if (!cfg.tied_embeddings || index_ == nullptr) {
+        return true;
+    }
+    const iree_io_parameter_index_entry_t* lm = nullptr;
+    if (iree_status_is_ok(iree_io_parameter_index_lookup(
+            index_, iree_make_cstring_view("lm_head.weight"), &lm))) {
+        return true;  // already present
+    }
+    const iree_io_parameter_index_entry_t* emb = nullptr;
+    if (!iree_status_is_ok(iree_io_parameter_index_lookup(
+            index_, iree_make_cstring_view("model.embed_tokens.weight"),
+            &emb))) {
+        *err = "params: tied embeddings but no model.embed_tokens.weight";
+        return false;
+    }
+    if (emb->type != IREE_IO_PARAMETER_INDEX_ENTRY_STORAGE_TYPE_FILE) {
+        *err = "params: cannot alias non-file-backed embed_tokens.weight";
+        return false;
+    }
+    iree_io_parameter_index_entry_t alias = *emb;
+    alias.key = iree_make_cstring_view("lm_head.weight");
+    if (!iree_status_is_ok(
+            iree_io_parameter_index_add(index_, &alias))) {
+        *err = "params: cannot add the tied lm_head.weight alias";
+        return false;
+    }
+    log_info("params: aliased lm_head.weight to model.embed_tokens.weight");
+    return true;
+}
+
 bool Params::check_names(const ModelConfig& cfg, std::string* err) const {
     if (index_ == nullptr) {
         *err = "params: nothing loaded";
