@@ -29,8 +29,8 @@ weights from (quantized) safetensors packed into a single `.irpa` file.
 
 | Part | Source | Notes |
 |---|---|---|
-| Model graph | HF transformers → iree-turbine → MLIR → `model.vmfb` | Compiled once per architecture and target |
-| Weights | safetensors (bf16, or W4A16 from llm-compressor / GPTQ / AWQ) → `model.irpa` | Converted to one standard int4 layout and dequantized inside the graph |
+| Model graph | HF transformers → iree-turbine → MLIR → `model.vmfb` | Compiled once per architecture and target; code only — weight globals are externalized and bound from the `.irpa` at load |
+| Weights | safetensors (native bf16/fp16/f32, or W4A16 from llm-compressor / GPTQ / AWQ) → `model.irpa` | One archive per model, independent of the compile target; tied `lm_head.weight` is aliased to the embedding at load |
 | Tokenizer | `vocab.gguf` (vocab-only) | Optional fallback: HF `tokenizers` via tokenizers-cpp |
 | Serving | llama.cpp (`llama-server`) | Unchanged API |
 
@@ -47,7 +47,9 @@ llama-iree/
 ├── export/               # Python package llama_iree_export: HF → vmfb + irpa + json
 ├── schemas/              # llama_iree.schema.json (artifact contract)
 ├── tests/                # unit, tokenizer, export, e2e
-├── scripts/              # bootstrap.sh, build-model.sh, sync-upstream.sh, bench.sh
+├── scripts/              # bootstrap.sh, build-model.sh, export-model.py,
+│                         # sync-upstream.sh, bench.sh, make-tiny-fixture.py
+├── models/               # exported artifacts (Git LFS-tracked)
 ├── docker/  docs/  .github/workflows/
 ```
 
@@ -71,6 +73,7 @@ Both are pinned in `deps.lock`.
    ```bash
    git clone --recursive https://github.com/your-org/llama-iree
    cd llama-iree
+   git lfs install --local   # model artifacts under models/ are LFS-tracked
    ```
 2. **Set up Python**
    ```bash
@@ -91,14 +94,21 @@ Both are pinned in `deps.lock`.
    ```bash
    scripts/build-model.sh --hf ./llama32-1b-w4a16 --target llvm-cpu --out models/llama32-1b
    ```
-   Output:
+   Or with the turbine-based exporter (weights stay in their native dtype,
+   e.g. bf16 — no f32 upcast — and the archive is independent of the target):
+   ```bash
+   scripts/export-model.py ./llama32-1b-w4a16 models/llama32-1b --target llvm-cpu
+   ```
+   Both emit the same artifact contract:
    ```
    models/llama32-1b/
-   ├── model.vmfb        # compiled graph
-   ├── model.irpa        # weights
+   ├── model.vmfb        # compiled graph (code only, weights externalized)
+   ├── model.irpa        # weights (native dtype, target-independent)
    ├── vocab.gguf        # tokenizer + chat template
    └── llama_iree.json   # artifact contract
    ```
+   > Model binaries under `models/` are tracked with Git LFS (see
+   > `.gitattributes`); `git lfs install --local` once after cloning.
 5. **Chat in the terminal**
    ```bash
    ./build/bin/llama-cli -m models/llama32-1b/vocab.gguf \
@@ -220,6 +230,8 @@ scripts/bench.sh models/llama32-1b
 - Prompt cache in RAM and slot save/restore are disabled until the state API is implemented.
 - The KV cache dtype is fixed at compile time (`-ctk` / `-ctv` must match `kv_type`).
 - First load of a large model takes time. Use `--warmup` (default) and mmap'd IRPA.
+- `scripts/export-model.py` traces batch size 1 only (`prefill_bs1` / `decode_bs1`);
+  larger decode buckets need the `build-model.sh` path or a re-export.
 
 ## Versioning
 
@@ -237,7 +249,9 @@ Upgrade procedures: [docs/upgrading.md](docs/upgrading.md).
 1. Open an issue first for anything bigger than a bug fix.
 2. Put new logic in `runtime/` or `export/`, not in the llama.cpp fork.
 3. Run `unit`, `export` and `e2e` tests before opening a PR.
-4. Never commit model files (`*.vmfb`, `*.irpa`, `*.gguf`, `*.safetensors`).
+4. Never commit model files outside `models/` (`*.vmfb`, `*.irpa`, `*.gguf`,
+   `*.safetensors`). Artifacts under `models/` are the exception: they go
+   through Git LFS (`.gitattributes`).
 
 AI coding agents: read [AGENTS.md](AGENTS.md) first.
 
