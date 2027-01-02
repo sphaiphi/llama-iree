@@ -1,6 +1,5 @@
 {
   "schema_version": 1,
-  "tied": true,
   "model": {
     "name": "functiongemma-270m-it",
     "architecture": "gemma3_text",
@@ -1576,8 +1575,9 @@
       ]
     }
   },
+  "tied": true,
   "vocab": {
     "file": "vocab.gguf"
   },
-  "hf_name": "google/functiongemma-270m-it"
+  "hf_name": "functiongemma-270m-it"
 }

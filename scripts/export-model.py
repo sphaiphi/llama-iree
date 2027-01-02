@@ -151,6 +151,87 @@ def native_dtype(model_dir: Path) -> torch.dtype:
     return dtype
 
 
+def build_vocab(model_dir: Path, out_dir: Path, n_vocab: int) -> None:
+    """vocab.gguf from the HF tokenizer (repo writer, export/vocab.py).
+
+    Optional: skipped with a warning when the model dir has no
+    tokenizer.json (e.g. weights-only fixture dirs).
+    """
+    sys.path.insert(0, str(REPO / "export"))
+    from llama_iree_export.vocab import TokenizerData, write_vocab_gguf
+
+    if not (model_dir / "tokenizer.json").is_file():
+        print("export-model: warning: no tokenizer.json in "
+              f"{model_dir}; skipping vocab.gguf", file=sys.stderr)
+        return
+    tok = TokenizerData.load(model_dir)
+    written = write_vocab_gguf(out_dir / "vocab.gguf", tok, n_vocab)
+    print(f"    vocab.gguf written ({written} tokens)", flush=True)
+
+
+def build_config(model_dir: Path, out_dir: Path, target: str,
+                 n_vocab: int, tied: bool,
+                 params: list[tuple[str, torch.Tensor]]) -> None:
+    """llama_iree.json via the repo's meta.build_config (validated).
+
+    meta.build_config enforces the same contract the runtime checks
+    (runtime/src/config.cpp + schemas/llama_iree.schema.json), so a
+    config this writes is guaranteed schema-valid. compiler_version comes
+    from iree-compile itself because the runtime refuses anything that is
+    not exactly deps.lock iree_release.
+    """
+    sys.path.insert(0, str(REPO / "export"))
+    from llama_iree_export.export import _compiler_version
+    from llama_iree_export.meta import (ARTIFACT_NAME, ModelMeta,
+                                        build_config)
+    from llama_iree_export.meta import ParamMeta
+
+    cfg = json.loads((model_dir / "config.json").read_text())
+    n_heads = cfg.get("num_attention_heads", 1)
+    n_kv = cfg.get("num_key_value_heads", n_heads)
+    head_dim = cfg.get("head_dim") or (cfg["hidden_size"] // n_heads)
+    model_meta = ModelMeta(
+        name=model_dir.name,
+        architecture=cfg.get("model_type", "llama"),
+        n_layer=cfg["num_hidden_layers"],
+        n_head=n_heads,
+        n_kv_head=n_kv,
+        head_dim=head_dim,
+        hidden_dim=cfg["hidden_size"],
+        intermediate_dim=cfg["intermediate_size"],
+        n_vocab=n_vocab,
+        rope_theta=cfg.get("rope_theta", 10000.0),
+        rms_eps=cfg.get("rms_norm_eps", 1e-5),
+    )
+    # Param dtypes as the archive stores them (native, no upcast).
+    dtype_names = {torch.float32: "f32", torch.float16: "f16",
+                   torch.bfloat16: "bf16", torch.int8: "i8",
+                   torch.uint8: "u8", torch.int16: "i16",
+                   torch.int32: "i32", torch.int64: "i64"}
+    param_meta = {}
+    for name, t in params:
+        dt = dtype_names.get(t.dtype)
+        if dt is None:
+            fail(f"unsupported dtype {t.dtype} for {name}")
+        param_meta[name] = ParamMeta(dtype=dt, shape=list(t.shape))
+
+    doc = build_config(
+        model_meta,
+        decode_bs=(1,), prefill_bs=(1,),
+        max_ctx=cfg.get("max_position_embeddings", 4096),
+        page_size=64, kv_type="f16",
+        target=target, compiler_version=_compiler_version(),
+        params=param_meta, tied=tied,
+        vocab_file="vocab.gguf" if (model_dir / "tokenizer.json").is_file()
+        else "",
+    )
+    doc["hf_name"] = model_dir.name
+    (out_dir / ARTIFACT_NAME).write_text(json.dumps(doc, indent=2) + "\n")
+    print(f"    {ARTIFACT_NAME} written "
+          f"({len(param_meta)} params, arch {model_meta.architecture})",
+          flush=True)
+
+
 def build_vmfb(model_dir: Path, out_dir: Path, target: str,
                prompt_len: int) -> tuple[int, int]:
     """Traces + compiles the module. Returns (n_params, n_vocab)."""
@@ -373,19 +454,26 @@ def main() -> int:
         fail(f"model dir not found: {args.model}")
     args.out.mkdir(parents=True, exist_ok=True)
 
-    n_params, _ = build_vmfb(args.model, args.out, args.target,
-                             args.prefill_len)
+    n_params, n_vocab = build_vmfb(args.model, args.out, args.target,
+                                   args.prefill_len)
+    build_vocab(args.model, args.out, n_vocab)
     params = load_source_params(args.model)
     if len(params) != n_params:
         print(f"export-model: warning: {len(params)} safetensors tensors vs "
               f"{n_params} module parameters (tied/extra?)", file=sys.stderr)
-    # tied flag: trust the HF config when present, else the artifact default.
-    tied = True
+    # tied flag: the HF config's tie_word_embeddings when present; otherwise
+    # infer from the weights (tied <=> no lm_head.weight in the safetensors,
+    # which is exactly when the runtime must alias embed -> lm_head).
+    names = {n for n, _ in params}
     cfg_path = args.model / "config.json"
     if cfg_path.exists():
-        tied = bool(json.loads(cfg_path.read_text()).get(
-            "tie_word_embeddings", False))
+        cfg_tie = json.loads(cfg_path.read_text()).get("tie_word_embeddings")
+        tied = bool(cfg_tie) if cfg_tie is not None else \
+            "lm_head.weight" not in names
+    else:
+        tied = "lm_head.weight" not in names
     build_irpa(args.model, args.out, params, tied)
+    build_config(args.model, args.out, args.target, n_vocab, tied, params)
     print(f"artifacts in {args.out}:")
     for p in sorted(args.out.iterdir()):
         print(f"  {p.name}  {p.stat().st_size / 2**20:.2f} MiB")

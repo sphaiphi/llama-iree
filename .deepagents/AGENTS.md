@@ -268,6 +268,15 @@ SEGV status (signature stable across runs):
 - `tests/spike/tooling_driver.c` = `tooling-driver` target: the known-good
   reference driver (kept). `tests/spike/tiny_probe.c` was removed.
 
+## Current user authorization (2027-01-02)
+
+The user's earlier "No — stop here" applied ONLY to the iree-convert-parameters
+examination turn. Since then the user has explicitly directed: commit changes,
+initialize git LFS, and most recently "run the export" (re-run
+scripts/export-model.py on functiongemma-270m-it to regenerate cpu-new/ with
+vocab.gguf). These later directives supersede the old stop. Do not treat the
+examination refusal as blocking model export work.
+
 ## scripts/export-model.py (turbine vmfb + native-dtype irpa)
 
 `scripts/export-model.py <model-dir> <out-dir> [--target llvm-cpu]`:
